@@ -1,0 +1,59 @@
+{
+  "expo": {
+    "name": "BusAlarm",
+    "slug": "busalarm",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "backgroundColor": "#0a1628",
+      "resizeMode": "contain"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "BusAlarm necesita tu ubicación para detectar paradas cercanas y rastrear tu viaje.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "BusAlarm necesita acceso a tu ubicación en segundo plano para activar la alarma cuando estés por llegar.",
+        "UIBackgroundModes": ["location", "audio"]
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0a1628",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED",
+        "POST_NOTIFICATIONS",
+        "FOREGROUND_SERVICE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "BusAlarm necesita acceso a tu ubicación en segundo plano para activar la alarma cuando estés por llegar.",
+          "locationWhenInUsePermission": "BusAlarm necesita tu ubicación para detectar paradas cercanas."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#ff8c00"
+        }
+      ],
+      "expo-av"
+    ]
+  }
+}

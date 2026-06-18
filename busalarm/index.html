@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BusAlarm — Próxima Parada</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
+</script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,Segoe UI,sans-serif;background:#0a1628;color:#fff;height:100dvh;overflow:hidden;display:flex;flex-direction:column}
+input,button,textarea{font-family:inherit}
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-thumb{background:#ccc;border-radius:4px}
+
+/* SCREENS */
+.screen{display:none;flex-direction:column;height:100dvh;width:100%;position:absolute;top:0;left:0;z-index:1}
+.screen.active{display:flex;z-index:2}
+
+/* AUTH */
+#authScreen{justify-content:center;align-items:center;background:linear-gradient(135deg,#0a1628,#0d2847);padding:24px}
+.auth-box{width:100%;max-width:360px}
+.auth-box h1{font-size:36px;font-weight:800;text-align:center;margin-bottom:4px}
+.auth-box h1 span{color:#ff8c00}
+.auth-box p{text-align:center;color:rgba(255,255,255,.5);margin-bottom:28px;font-size:14px}
+.auth-tabs{display:flex;margin-bottom:16px;background:rgba(255,255,255,.05);border-radius:10px;padding:3px}
+.auth-tab{flex:1;padding:10px;text-align:center;border-radius:8px;cursor:pointer;font-weight:600;font-size:14px;color:rgba(255,255,255,.5);transition:all .2s;border:none;background:none}
+.auth-tab.active{background:#ff8c00;color:#fff}
+.auth-form{display:none;flex-direction:column;gap:12px}
+.auth-form.active{display:flex}
+.auth-form input{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:14px;font-size:15px;color:#fff;outline:none;transition:border .2s}
+.auth-form input:focus{border-color:#ff8c00}
+.auth-form input::placeholder{color:#666}
+.auth-btn{background:#ff8c00;border:none;border-radius:10px;padding:14px;font-size:16px;font-weight:700;color:#fff;cursor:pointer;transition:all .2s}
+.auth-btn:hover{background:#e07b00}
+.auth-error{color:#f44336;font-size:13px;text-align:center;display:none}
+
+/* HOME */
+#homeScreen{position:relative}
+#homeMap{flex:1;z-index:1}
+.top-bar{position:absolute;top:0;left:0;right:0;z-index:10;padding:44px 12px 8px;background:linear-gradient(180deg,#0a1628 90%,transparent 100%)}
+.top-bar input{width:100%;padding:12px 16px;border-radius:12px;border:none;font-size:15px;background:#fff;color:#222;box-shadow:0 4px 20px rgba(0,0,0,.3);outline:none}
+.search-results{position:absolute;top:90px;left:12px;right:12px;z-index:10;background:#fff;border-radius:12px;max-height:220px;overflow-y:auto;box-shadow:0 8px 30px rgba(0,0,0,.3);display:none}
+.search-results.show{display:block}
+.search-item{padding:12px 16px;border-bottom:1px solid #eee;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:background .15s}
+.search-item:active{background:#f5f5f5}
+.search-item:last-child{border-bottom:none}
+.search-item .sn{font-size:14px;font-weight:600;color:#222}
+.search-item .sl{font-size:12px;color:#888}
+.search-item .sd{font-size:11px;color:#aaa}
+
+.bottom-panel{position:absolute;bottom:0;left:0;right:0;z-index:10;background:#fff;border-radius:20px 20px 0 0;padding:16px;padding-bottom:32px;transition:transform .35s cubic-bezier(.4,0,.2,1);max-height:55vh;overflow-y:auto;box-shadow:0 -4px 20px rgba(0,0,0,.1)}
+.bottom-panel.collapsed{transform:translateY(calc(100% - 80px))}
+.panel-handle{width:36px;height:4px;background:#ddd;border-radius:2px;margin:0 auto 12px;cursor:pointer}
+.panel-title{font-size:18px;font-weight:700;color:#0a1628;margin-bottom:2px}
+.panel-sub{font-size:12px;color:#888;margin-bottom:12px}
+.line-chips{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.line-chip{padding:6px 14px;border-radius:20px;border:1px solid #ddd;font-size:12px;font-weight:600;color:#555;cursor:pointer;background:#fff;transition:all .2s;white-space:nowrap}
+.line-chip.active{background:#0a1628;color:#fff;border-color:#0a1628}
+.line-chip.done{background:#e8f5e9;color:#2e7d32;border-color:#a5d6a7;font-size:10px;padding:6px 10px;cursor:default}
+.stop-list{list-style:none;max-height:200px;overflow-y:auto}
+.stop-list li{padding:10px 0;border-bottom:1px solid #f5f5f5;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:background .15s}
+.stop-list li:active{background:#fafafa}
+.stop-list li:last-child{border-bottom:none}
+.stop-list .sn{font-size:15px;font-weight:600;color:#222}
+.stop-list .sd{font-size:11px;color:#aaa;margin-top:1px}
+.stop-list .badge{font-size:10px;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.stop-list .badge.org{background:#e8f5e9;color:#2e7d32}
+.stop-list .badge.dest{background:#fff3e0;color:#e65100}
+.stop-list .badge.current{background:#e3f2fd;color:#1565c0}
+.stop-list .badge.passed{background:#f5f5f5;color:#bbb}
+
+/* TRIP ACTIONS */
+.bottom-actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap}
+.btn{flex:1;border:none;border-radius:10px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;text-align:center;transition:all .2s;min-width:100px}
+.btn-primary{background:#ff8c00;color:#fff}
+.btn-primary:hover{background:#e07b00}
+.btn-primary:disabled{opacity:.4;cursor:default}
+.btn-primary.arriving{background:#f44336;animation:pulse 1s infinite}
+.btn-secondary{background:#f5f5f5;color:#555;padding:14px 18px;flex:0}
+.btn-complete{background:#4caf50;color:#fff}
+.btn-cancel{background:#ffebee;color:#c62828}
+.btn-danger{background:#f44336;color:#fff}
+@keyframes pulse{0%{transform:scale(1)}50%{transform:scale(1.03)}100%{transform:scale(1)}}
+
+/* TRIP INFO OVERLAY */
+.trip-info{background:#f8f9fc;border-radius:12px;padding:14px;margin:8px 0}
+.trip-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:13px;color:#555}
+.trip-row .label{color:#888}
+.trip-row .value{font-weight:600;color:#0a1628}
+.trip-route{position:relative;padding:8px 0;margin:4px 0}
+.trip-route .stop-dot{position:relative;padding:5px 0 5px 28px;font-size:13px;color:#555;border-left:3px solid #ddd;margin-left:8px}
+.trip-route .stop-dot::before{content:'';position:absolute;left:-7px;top:50%;transform:translateY(-50%);width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid #ddd}
+.trip-route .stop-dot.org{border-left-color:#4caf50;color:#2e7d32;font-weight:600}
+.trip-route .stop-dot.org::before{background:#4caf50;border-color:#4caf50}
+.trip-route .stop-dot.dest{border-left-color:#f44336;color:#c62828;font-weight:600}
+.trip-route .stop-dot.dest::before{background:#f44336;border-color:#f44336}
+.trip-route .stop-dot.current{border-left-color:#2196f3;color:#1565c0;font-weight:600}
+.trip-route .stop-dot.current::before{background:#2196f3;border-color:#2196f3}
+.trip-route .stop-dot.passed{border-left-color:#c8e6c9;color:#999}
+.trip-route .stop-dot.passed::before{background:#c8e6c9;border-color:#c8e6c9}
+.trip-route .stop-dot.warning{animation:flash 1s infinite}
+@keyframes flash{0%,100%{opacity:1}50%{opacity:.5}}
+
+/* HISTORY */
+#historyScreen{background:#f8f9fc;padding:50px 16px 16px;overflow-y:auto}
+.history-header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.history-header button{background:none;border:none;font-size:24px;color:#0a1628;cursor:pointer;padding:4px}
+.history-header h2{font-size:20px;font-weight:800;color:#0a1628}
+.history-card{background:#fff;padding:16px;border-radius:12px;margin-bottom:8px;box-shadow:0 1px 4px rgba(0,0,0,.05);border:1px solid #eee}
+.history-card .hl{font-size:16px;font-weight:700;color:#0a1628}
+.history-card .hr{font-size:14px;color:#555;margin-top:4px}
+.history-card .hs{font-size:12px;color:#888;margin-top:4px}
+.history-empty{text-align:center;padding:60px 0;color:#888;font-size:16px}
+
+/* FLOATING */
+.fab{position:absolute;z-index:10;width:48px;height:48px;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;box-shadow:0 4px 12px rgba(0,0,0,.3);transition:all .2s}
+.fab:active{transform:scale(.92)}
+.fab-history{bottom:220px;right:12px;background:#0a1628;color:#fff}
+.fab-user{bottom:280px;right:12px;background:rgba(0,0,0,.5);color:#fff;display:none}
+.fab-user.show{display:flex}
+.fab-home{top:52px;right:12px;background:rgba(0,0,0,.6);color:#fff;font-size:14px;display:none}
+.fab-home.show{display:flex}
+
+/* TOAST */
+.toast{position:fixed;top:60px;left:50%;transform:translateX(-50%);z-index:999;background:#ff8c00;color:#fff;padding:14px 24px;border-radius:12px;font-weight:700;font-size:16px;box-shadow:0 4px 20px rgba(0,0,0,.3);display:none;max-width:90%;text-align:center}
+.toast.show{display:block;animation:slideDown .3s}
+.toast.success{background:#4caf50}
+.toast.error{background:#f44336}
+@keyframes slideDown{from{transform:translateX(-50%) translateY(-20px);opacity:0}to{transform:translateX(-50%) translateY(0);opacity:1}}
+
+@media(min-width:768px){body{max-width:420px;margin:0 auto;border-left:1px solid rgba(255,255,255,.1);border-right:1px solid rgba(255,255,255,.1)}}
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<!-- AUTH -->
+<div id="authScreen" class="screen active">
+  <div class="auth-box">
+    <h1>Bus<span>Alarm</span></h1>
+    <p>Viajá tranquilo, nosotros te avisamos</p>
+    <div class="auth-tabs">
+      <button class="auth-tab active" onclick="switchAuth('login')">Iniciar sesión</button>
+      <button class="auth-tab" onclick="switchAuth('register')">Registrarse</button>
+    </div>
+    <div id="loginForm" class="auth-form active">
+      <input type="email" id="loginEmail" placeholder="Email">
+      <input type="password" id="loginPass" placeholder="Contraseña">
+      <div id="loginError" class="auth-error"></div>
+      <button class="auth-btn" onclick="handleLogin()">Ingresar</button>
+    </div>
+    <div id="registerForm" class="auth-form">
+      <input type="text" id="regName" placeholder="Nombre completo">
+      <input type="email" id="regEmail" placeholder="Email">
+      <input type="password" id="regPass" placeholder="Contraseña (mín. 6 caracteres)">
+      <div id="regError" class="auth-error"></div>
+      <button class="auth-btn" onclick="handleRegister()">Crear cuenta</button>
+    </div>
+  </div>
+</div>
+
+<!-- HOME -->
+<div id="homeScreen" class="screen">
+  <div id="homeMap"></div>
+  <div class="top-bar">
+    <input type="text" id="searchInput" placeholder="Buscar parada por nombre..." oninput="handleSearch(this.value)">
+  </div>
+  <div id="searchResults" class="search-results"></div>
+
+  <button class="fab fab-history" onclick="showHistory()">📋</button>
+  <button class="fab fab-user show" onclick="logout()" title="Cerrar sesión">🚪</button>
+  <button class="fab fab-home" onclick="resetAll()">🏠</button>
+
+  <div class="bottom-panel" id="bottomPanel">
+    <div class="panel-handle" onclick="togglePanel()"></div>
+    <div class="panel-title" id="panelTitle">Elegí una línea</div>
+    <div class="panel-sub" id="panelSub">Seleccioná la línea de colectivo para ver sus paradas</div>
+    <div class="line-chips" id="lineChips"></div>
+    <div id="stopListContainer"></div>
+    <div id="tripActions"></div>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div id="historyScreen" class="screen">
+  <div class="history-header">
+    <button onclick="hideHistory()">←</button>
+    <h2>Historial de viajes</h2>
+  </div>
+  <div id="historyList"></div>
+</div>
+
+<script>
+// ==================== DATABASE ====================
+const DB = [
+  { id:'60', name:'Línea 60', company:'DOTA', color:'#e53935', stops:[
+    { id:'60_01', name:'Av. Cabildo y Juramento', lat:-34.5591, lng:-58.4582 },
+    { id:'60_02', name:'Av. Cabildo y Monroe', lat:-34.5535, lng:-58.4578 },
+    { id:'60_03', name:'Av. Cabildo y Olazábal', lat:-34.5480, lng:-58.4572 },
+    { id:'60_04', name:'Av. Cabildo y Congreso', lat:-34.5425, lng:-58.4566 },
+    { id:'60_05', name:'Av. Cabildo y La Pampa', lat:-34.5370, lng:-58.4560 },
+    { id:'60_06', name:'Av. Cabildo y Ruiz Huidobro', lat:-34.5315, lng:-58.4554 },
+    { id:'60_07', name:'Estación Belgrano C', lat:-34.5588, lng:-58.4495 },
+    { id:'60_08', name:'Av. Crámer y Mendoza', lat:-34.5532, lng:-58.4490 },
+    { id:'60_09', name:'Av. Crámer y Blanco Encalada', lat:-34.5476, lng:-58.4485 },
+    { id:'60_10', name:'Av. Crámer y Olazábal', lat:-34.5422, lng:-58.4479 },
+    { id:'60_11', name:'Av. del Libertador y Juramento', lat:-34.5572, lng:-58.4420 },
+    { id:'60_12', name:'Av. del Libertador y Monroe', lat:-34.5518, lng:-58.4415 },
+    { id:'60_13', name:'Av. del Libertador y Olazábal', lat:-34.5464, lng:-58.4410 },
+    { id:'60_14', name:'Av. del Libertador y Congreso', lat:-34.5410, lng:-58.4405 },
+    { id:'60_15', name:'Av. del Libertador y La Pampa', lat:-34.5355, lng:-58.4399 },
+  ]},
+  { id:'152', name:'Línea 152', company:'Micro Omnibus Norte', color:'#1e88e5', stops:[
+    { id:'152_01', name:'Facultad de Derecho', lat:-34.5825, lng:-58.3925 },
+    { id:'152_02', name:'Av. Santa Fe y Pueyrredón', lat:-34.5870, lng:-58.3990 },
+    { id:'152_03', name:'Av. Santa Fe y Callao', lat:-34.5895, lng:-58.4060 },
+    { id:'152_04', name:'Av. Santa Fe y Cerrito', lat:-34.5910, lng:-58.4120 },
+    { id:'152_05', name:'Av. Santa Fe y 9 de Julio', lat:-34.5930, lng:-58.4180 },
+    { id:'152_06', name:'Av. Santa Fe y Bouchard', lat:-34.5945, lng:-58.4240 },
+    { id:'152_07', name:'Av. Corrientes y Callao', lat:-34.5980, lng:-58.4050 },
+    { id:'152_08', name:'Av. Corrientes y Maipú', lat:-34.5995, lng:-58.4120 },
+    { id:'152_09', name:'Av. Corrientes y Florida', lat:-34.6005, lng:-58.4180 },
+    { id:'152_10', name:'Av. Corrientes y Alem', lat:-34.6015, lng:-58.4240 },
+    { id:'152_11', name:'Av. de Mayo y 9 de Julio', lat:-34.6035, lng:-58.4160 },
+    { id:'152_12', name:'Plaza de Mayo', lat:-34.6050, lng:-58.4200 },
+  ]},
+  { id:'29', name:'Línea 29', company:'Expreso Quilmes', color:'#43a047', stops:[
+    { id:'29_01', name:'Estación Retiro', lat:-34.5910, lng:-58.3750 },
+    { id:'29_02', name:'Av. Paseo Colón y Belgrano', lat:-34.6115, lng:-58.3800 },
+    { id:'29_03', name:'Av. Paseo Colón y Brasil', lat:-34.6170, lng:-58.3815 },
+    { id:'29_04', name:'Av. Paseo Colón y San Juan', lat:-34.6200, lng:-58.3825 },
+    { id:'29_05', name:'Av. Paseo Colón y Garay', lat:-34.6240, lng:-58.3835 },
+    { id:'29_06', name:'Av. Paseo Colón y Av. Independencia', lat:-34.6145, lng:-58.3805 },
+    { id:'29_07', name:'Av. 9 de Julio y Belgrano', lat:-34.6110, lng:-58.3950 },
+    { id:'29_08', name:'Av. 9 de Julio y Av. de Mayo', lat:-34.6045, lng:-58.3930 },
+    { id:'29_09', name:'Av. 9 de Julio y Corrientes', lat:-34.5990, lng:-58.3910 },
+    { id:'29_10', name:'Av. 9 de Julio y Córdoba', lat:-34.5945, lng:-58.3895 },
+  ]},
+  { id:'12', name:'Línea 12', company:'López Camelo', color:'#8e24aa', stops:[
+    { id:'12_01', name:'Estación Once', lat:-34.6095, lng:-58.4080 },
+    { id:'12_02', name:'Av. Rivadavia y Jujuy', lat:-34.6110, lng:-58.4120 },
+    { id:'12_03', name:'Av. Rivadavia y Boedo', lat:-34.6140, lng:-58.4200 },
+    { id:'12_04', name:'Av. Rivadavia y La Plata', lat:-34.6170, lng:-58.4280 },
+    { id:'12_05', name:'Av. Rivadavia y Av. La Plata', lat:-34.6185, lng:-58.4320 },
+    { id:'12_06', name:'Av. Rivadavia y Acoyte', lat:-34.6210, lng:-58.4380 },
+    { id:'12_07', name:'Av. Rivadavia y Rio de Janeiro', lat:-34.6130, lng:-58.4160 },
+    { id:'12_08', name:'Av. Rivadavia y Medrano', lat:-34.6195, lng:-58.4350 },
+  ]},
+  { id:'39', name:'Línea 39', company:'Transporte Palermo', color:'#ff9800', stops:[
+    { id:'39_01', name:'Estación Palermo', lat:-34.5790, lng:-58.4280 },
+    { id:'39_02', name:'Av. Santa Fe y Coronel Díaz', lat:-34.5820, lng:-58.4305 },
+    { id:'39_03', name:'Av. Santa Fe y Tagle', lat:-34.5845, lng:-58.4330 },
+    { id:'39_04', name:'Av. Santa Fe y Alcorta', lat:-34.5865, lng:-58.4360 },
+    { id:'39_05', name:'Av. Santa Fe y Salguero', lat:-34.5835, lng:-58.4280 },
+    { id:'39_06', name:'Av. Santa Fe y Dorrego', lat:-34.5800, lng:-58.4250 },
+    { id:'39_07', name:'Av. Santa Fe y Godoy Cruz', lat:-34.5855, lng:-58.4345 },
+  ]},
+  { id:'110', name:'Línea 110', company:'Expreso CABA', color:'#00acc1', stops:[
+    { id:'110_01', name:'Estación Constitución', lat:-34.6290, lng:-58.3820 },
+    { id:'110_02', name:'Av. Brasil y Salta', lat:-34.6250, lng:-58.3845 },
+    { id:'110_03', name:'Av. Brasil y Entre Ríos', lat:-34.6225, lng:-58.3870 },
+    { id:'110_04', name:'Av. Brasil y Combate de los Pozos', lat:-34.6200, lng:-58.3895 },
+    { id:'110_05', name:'Av. Brasil y Boedo', lat:-34.6170, lng:-58.3950 },
+    { id:'110_06', name:'Av. San Juan y Boedo', lat:-34.6205, lng:-58.3980 },
+    { id:'110_07', name:'Av. Independencia y Boedo', lat:-34.6140, lng:-58.3960 },
+    { id:'110_08', name:'Estación Boedo (Línea E)', lat:-34.6110, lng:-58.3940 },
+  ]},
+  { id:'67', name:'Línea 67', company:'Micro Omnibus Norte', color:'#f44336', stops:[
+    { id:'67_01', name:'Estación Congreso', lat:-34.6080, lng:-58.3990 },
+    { id:'67_02', name:'Av. Callao y Av. Corrientes', lat:-34.5985, lng:-58.4010 },
+    { id:'67_03', name:'Av. Callao y Lavalle', lat:-34.5950, lng:-58.3970 },
+    { id:'67_04', name:'Av. Callao y Tucumán', lat:-34.5910, lng:-58.3930 },
+    { id:'67_05', name:'Av. Callao y Quintana', lat:-34.5865, lng:-58.3890 },
+    { id:'67_06', name:'Av. Callao y Alvear', lat:-34.5830, lng:-58.3860 },
+    { id:'67_07', name:'Av. Callao y Las Heras', lat:-34.5790, lng:-58.3830 },
+    { id:'67_08', name:'Av. Las Heras y Coronel Díaz', lat:-34.5770, lng:-58.3890 },
+    { id:'67_09', name:'Av. Las Heras y Pueyrredón', lat:-34.5800, lng:-58.3940 },
+    { id:'67_10', name:'Av. Las Heras y Bulnes', lat:-34.5815, lng:-58.3980 },
+  ]},
+];
+
+// ==================== HELPERS ====================
+function haversine(lat1,lng1,lat2,lng2){const R=6371000;const a=Math.sin((lat2-lat1)*Math.PI/180/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin((lng2-lng1)*Math.PI/180/2)**2;return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))}
+function findStop(id){for(const l of DB)for(const s of l.stops)if(s.id===id)return{...s,lineId:l.id,lineName:l.name};return null}
+function findLineByStop(id){for(const l of DB)for(const s of l.stops)if(s.id===id)return l;return null}
+function lineStops(id){const l=DB.find(x=>x.id===id);return l?l.stops:[]}
+function getLine(id){return DB.find(x=>x.id===id)}
+function normalize(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')}
+
+// ==================== STATE ====================
+const S = {
+  user: null, lineId: null, originId: null, destId: null,
+  tracking: false, watchId: null, alarmFired: false,
+  currentPos: null, currentStopIdx: -1,
+};
+let map = null, userMarker = null, stopMarkers = [], routeLine = null;
+let ui = {};
+
+function $(id){return document.getElementById(id)}
+function store(k,v){localStorage.setItem('ba_'+k,JSON.stringify(v))}
+function load(k){try{return JSON.parse(localStorage.getItem('ba_'+k))}catch{return null}}
+
+// ==================== AUTH ====================
+function switchAuth(t){
+  document.querySelectorAll('.auth-tab').forEach(e=>e.classList.toggle('active',e.textContent.includes(t==='login'?'Iniciar':'Reg')));
+  $('loginForm').classList.toggle('active',t==='login');
+  $('registerForm').classList.toggle('active',t==='register');
+}
+function handleLogin(){
+  const e=$('loginEmail').value.trim(),p=$('loginPass').value.trim();
+  if(!e||!p)return showError('loginError','Completá todos los campos');
+  store('user',{email:e,name:e.split('@')[0],created:Date.now()});store('token','tok_'+Date.now());enterApp();
+}
+function handleRegister(){
+  const n=$('regName').value.trim(),e=$('regEmail').value.trim(),p=$('regPass').value.trim();
+  if(!n||!e||!p)return showError('regError','Completá todos los campos');
+  if(p.length<6)return showError('regError','Mínimo 6 caracteres');
+  store('user',{name:n,email:e,created:Date.now()});store('token','tok_'+Date.now());enterApp();
+}
+function showError(id,msg){const e=$(id);e.textContent=msg;e.style.display='block';setTimeout(()=>e.style.display='none',3000)}
+function enterApp(){
+  S.user=load('user');
+  $('authScreen').classList.remove('active');
+  $('homeScreen').classList.add('active');
+  setTimeout(initMap,100);
+  renderLines();
+}
+function logout(){store('token',null);cleanup();$('homeScreen').classList.remove('active');$('authScreen').classList.add('active')}
+
+// ==================== MAP ====================
+function initMap(){
+  if(map){map.invalidateSize();return}
+  map=L.map('homeMap',{zoomControl:false}).setView([-34.59,-58.41],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OSM',maxZoom:19}).addTo(map);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  map.on('click',e=>{
+    const closest=findNearestStop(e.latlng.lat,e.latlng.lng);
+    if(closest&&closest.dist<50)handleStopClick(closest.id);
+  });
+  if(navigator.geolocation)navigator.geolocation.getCurrentPosition(p=>{
+    const lat=p.coords.latitude,lng=p.coords.longitude;
+    map.setView([lat,lng],14);
+    addUserMarker(lat,lng);
+    S.currentPos={lat,lng};
+  },()=>{},{enableHighAccuracy:true,timeout:8000});
+  setTimeout(()=>map.invalidateSize(),200);
+}
+
+function addUserMarker(lat,lng){
+  if(userMarker)userMarker.setLatLng([lat,lng]);
+  else userMarker=L.circleMarker([lat,lng],{radius:7,color:'#2196f3',fillColor:'#2196f3',fillOpacity:.3,weight:3}).addTo(map);
+}
+
+function findNearestStop(lat,lng){
+  let best=null;
+  for(const l of DB)for(const s of l.stops){const d=haversine(lat,lng,s.lat,s.lng);if(!best||d<best.dist)best={...s,lineId:l.id,lineName:l.name,dist:Math.round(d)}}
+  return best;
+}
+
+function renderStopMarkers(stops,originId,destId,currentIdx){
+  stopMarkers.forEach(m=>map.removeLayer(m));stopMarkers=[];
+  const list=stops||(S.lineId?lineStops(S.lineId):null)||DB.flatMap(l=>l.stops.map(s=>({...s,lineId:l.id,lineName:l.name})));
+  list.forEach((s,i)=>{
+    let color='#0a1628',fill='#0a1628',r=6;
+    if(s.id===originId){color='#4caf50';fill='#4caf50';r=8}
+    else if(s.id===destId){color='#f44336';fill='#f44336';r=8}
+    else if(currentIdx>=0&&i<currentIdx){color='#c8e6c9';fill='#c8e6c9';r=5}
+    else if(currentIdx>=0&&i===currentIdx){color='#2196f3';fill='#2196f3';r=8}
+    const m=L.circleMarker([s.lat,s.lng],{radius:r,color,fillColor:fill,fillOpacity:.8,weight:2}).addTo(map);
+    m.bindTooltip(s.name,{direction:'top',offset:[0,-10]});
+    m.on('click',()=>handleStopClick(s.id));
+    stopMarkers.push(m);
+  });
+}
+
+function drawRoute(stops,originIdx,destIdx,currentIdx){
+  if(routeLine)map.removeLayer(routeLine);
+  if(originIdx<0||destIdx<0)return;
+  const pts=stops.slice(Math.min(originIdx,destIdx),Math.max(originIdx,destIdx)+1).map(s=>[s.lat,s.lng]);
+  if(pts.length<2)return;
+  const color=currentIdx>=0?'#2196f3':'#ff8c00';
+  routeLine=L.polyline(pts,{color,weight:3,opacity:.7,dashArray:currentIdx>=0?null:'10,6'}).addTo(map);
+}
+
+// ==================== SEARCH ====================
+let searchTimer;
+function handleSearch(q){
+  clearTimeout(searchTimer);
+  const el=$('searchResults');
+  if(!q.trim())return el.classList.remove('show');
+  searchTimer=setTimeout(()=>{
+    const query=normalize(q);
+    const results=[];
+    for(const l of DB)for(const s of l.stops){if(normalize(s.name).includes(query))results.push({...s,lineId:l.id,lineName:l.name})}
+    if(!results.length)return el.classList.remove('show');
+    el.innerHTML=results.slice(0,8).map(s=>{
+      const d=S.currentPos?Math.round(haversine(S.currentPos.lat,S.currentPos.lng,s.lat,s.lng)):'—';
+      return `<div class="search-item" onclick="focusStop('${s.id}')"><span><div class="sn">${s.name}</div><div class="sl">${s.lineName}</div></span><span class="sd">${d!=='—'?d+'m':''}</span></div>`
+    }).join('');
+    el.classList.add('show');
+  },200);
+}
+document.addEventListener('click',e=>{if(!e.target.closest('.top-bar')&&!e.target.closest('.search-results'))$('searchResults').classList.remove('show')});
+
+function focusStop(id){
+  const s=findStop(id);if(!s)return;
+  $('searchInput').value='';$('searchResults').classList.remove('show');
+  map.setView([s.lat,s.lng],16);
+  if(!S.lineId||S.lineId!==s.lineId){S.lineId=s.lineId;renderLines();}
+  renderStopMarkers(null,S.originId,S.destId);
+  renderStopList();
+  $('bottomPanel').classList.remove('collapsed');
+}
+
+// ==================== PANEL ====================
+function togglePanel(){$('bottomPanel').classList.toggle('collapsed')}
+
+function renderLines(){
+  const el=$('lineChips');
+  el.innerHTML=DB.map(l=>`<button class="line-chip${S.lineId===l.id?' active':''}" onclick="selectLine('${l.id}')" style="border-color:${l.color}">${l.name}</button>`).join('');
+  if(S.lineId)renderStopList();else{
+    $('panelTitle').textContent='Elegí una línea';
+    $('panelSub').textContent='Seleccioná la línea de colectivo para ver sus paradas';
+    $('stopListContainer').innerHTML='';
+    $('tripActions').innerHTML='';
+    renderStopMarkers([],null,null);
+  }
+}
+
+function selectLine(id){
+  S.lineId=S.lineId===id?null:id;
+  if(!S.lineId){S.originId=null;S.destId=null;S.alarmFired=false;renderLines();$('tripActions').innerHTML='';renderStopMarkers([],null,null);return}
+  const l=getLine(S.lineId);
+  $('panelTitle').textContent=l.name;
+  $('panelSub').textContent='Elegí tu ORIGEN (tocá en el mapa o la lista)';
+  renderStopList();
+  renderStopMarkers(null,S.originId,S.destId);
+  renderStopMarkers(null,S.originId,S.destId);
+  const stops=lineStops(S.lineId);
+  if(stops.length)map.setView([stops[Math.floor(stops.length/2)].lat,stops[Math.floor(stops.length/2)].lng],14);
+}
+
+function renderStopList(){
+  const stops=lineStops(S.lineId);
+  if(!stops||!stops.length)return;
+  const l=getLine(S.lineId);
+  $('panelTitle').textContent=l.name;
+  $('panelSub').textContent=S.originId?'Elegí tu DESTINO':'Elegí tu ORIGEN';
+  const el=$('stopListContainer');
+  el.innerHTML=`<ul class="stop-list">${stops.map((s,i)=>{
+    const d=S.currentPos?Math.round(haversine(S.currentPos.lat,S.currentPos.lng,s.lat,s.lng)):null;
+    let badge='',bclass='';
+    if(s.id===S.originId){bclass='org';badge='Origen'}
+    else if(s.id===S.destId){bclass='dest';badge='Destino'}
+    return `<li onclick="handleStopClick('${s.id}')"><span><div class="sn">${s.name}</div>${d?`<div class="sd">${d}m</div>`:''}</span>${badge?`<span class="badge ${bclass}">${badge}</span>`:''}</li>`
+  }).join('')}</ul>`;
+  $('tripActions').innerHTML='';
+}
+
+function handleStopClick(id){
+  if(!S.lineId){showToast('Primero seleccioná una línea');return}
+  if(!S.tracking){
+    // Normal mode - selecting origin/dest
+    if(!S.originId||S.originId===id){S.originId=id;S.destId=null;showToast('Origen: '+findStop(id).name);$('panelSub').textContent='Elegí tu DESTINO'}
+    else if(!S.destId||S.destId===id){
+      if(id===S.originId)return showToast('El destino debe ser diferente al origen');
+      S.destId=id;showToast('Destino: '+findStop(id).name);
+      renderTripConfirm();
+    } else {S.originId=id;S.destId=null;showToast('Origen cambiado: '+findStop(id).name);$('panelSub').textContent='Elegí tu DESTINO'}
+    renderStopList();renderStopMarkers(null,S.originId,S.destId);
+    if(S.originId&&S.destId)drawRoute(lineStops(S.lineId),getStopIdx(S.originId),getStopIdx(S.destId),-1);
+  }
+}
+
+function getStopIdx(id){
+  if(!S.lineId)return-1;
+  return lineStops(S.lineId).findIndex(s=>s.id===id);
+}
+
+function renderTripConfirm(){
+  const o=findStop(S.originId),d=findStop(S.destId);
+  if(!o||!d)return;
+  const stops=lineStops(S.lineId);
+  const oI=getStopIdx(S.originId),dI=getStopIdx(S.destId),cnt=Math.abs(dI-oI),dist=Math.round(haversine(o.lat,o.lng,d.lat,d.lng));
+  $('tripActions').innerHTML=`
+    <div class="trip-info">
+      <div class="trip-row"><span class="label">Origen</span><span class="value">🟢 ${o.name}</span></div>
+      <div class="trip-row"><span class="label">Destino</span><span class="value">🔴 ${d.name}</span></div>
+      <div class="trip-row"><span class="label">Paradas</span><span class="value">${cnt} paradas</span></div>
+      <div class="trip-row"><span class="label">Distancia</span><span class="value">${dist>1000?(dist/1000).toFixed(1)+' km':dist+' m'}</span></div>
+    </div>
+    <div class="bottom-actions"><button class="btn btn-primary" onclick="startTrip()">Iniciar viaje</button></div>
+  `;
+  const midLat=(o.lat+d.lat)/2,midLng=(o.lng+d.lng)/2;
+  map.setView([midLat,midLng],13);
+  drawRoute(stops,oI,dI,-1);
+  renderStopMarkers(null,S.originId,S.destId);
+}
+
+// ==================== TRIP ====================
+function startTrip(){
+  if(!S.originId||!S.destId)return;
+  const o=findStop(S.originId),d=findStop(S.destId),stops=lineStops(S.lineId),oI=getStopIdx(S.originId),dI=getStopIdx(S.destId);
+  if(!o||!d||oI<0||dI<0)return;
+  S.tracking=true;S.alarmFired=false;S.currentStopIdx=oI;
+  const addHistory=e=>{const h=load('history')||[];h.unshift({...e,ts:Date.now()});if(h.length>20)h.length=20;store('history',h)};
+  addHistory({lineId:S.lineId,lineName:getLine(S.lineId)?.name,originName:o.name,destName:d.name,stopCount:Math.abs(dI-oI),distance:Math.round(haversine(o.lat,o.lng,d.lat,d.lng))});
+
+  const l=getLine(S.lineId);
+  $('panelTitle').textContent=`🟢 ${l.name} — Viajando`;
+  $('panelSub').textContent='Seguimiento activo';
+  $('tripActions').innerHTML=`<div class="trip-info"><div style="text-align:center;padding:12px"><div style="font-size:32px;font-weight:800;color:#0a1628" id="tripDistLabel">${Math.round(haversine(o.lat,o.lng,d.lat,d.lng))>1000?(Math.round(haversine(o.lat,o.lng,d.lat,d.lng))/1000).toFixed(1)+' km':Math.round(haversine(o.lat,o.lng,d.lat,d.lng))+' m'}</div><div style="font-size:13px;color:#888">al destino · <span id="tripRemaining">${Math.abs(dI-oI)}</span> paradas restantes</div></div></div><div id="tripRoute"></div><div class="bottom-actions"><button class="btn btn-danger" onclick="cancelTrip()">✕ Cancelar</button></div>`;
+
+  // Show route with stops
+  renderTripRoute(stops,oI,dI,S.currentStopIdx);
+
+  $('bottomPanel').classList.remove('collapsed');
+  drawRoute(stops,oI,dI,0);
+
+  // GPS watch
+  if(navigator.geolocation){
+    S.watchId=navigator.geolocation.watchPosition(p=>{
+      if(!S.tracking)return;
+      const lat=p.coords.latitude,lng=p.coords.longitude;
+      S.currentPos={lat,lng};addUserMarker(lat,lng);
+
+      // Find closest stop along the route
+      let bestIdx=-1,bestDist=Infinity;
+      stops.forEach((s,i)=>{const d=haversine(lat,lng,s.lat,s.lng);if(d<bestDist){bestDist=d;bestIdx=i}});
+
+      const prevIdx=S.currentStopIdx;
+      if(bestIdx>=0&&bestDist<80)S.currentStopIdx=bestIdx;
+
+      const dist=Math.round(haversine(lat,lng,d.lat,d.lng));
+      const remaining=Math.max(0,dI-S.currentStopIdx);
+
+      const distLabel=$('tripDistLabel');if(distLabel)distLabel.textContent=dist>1000?(dist/1000).toFixed(1)+' km':dist+' m';
+      const remLabel=$('tripRemaining');if(remLabel)remLabel.textContent=remaining;
+
+      if(!S.alarmFired&&(S.currentStopIdx>=dI-1||dist<200)){
+        fireAlarm(d.name);S.alarmFired=true;
+      }
+
+      renderTripRoute(stops,oI,dI,S.currentStopIdx);
+      renderStopMarkers(null,S.originId,S.destId,S.currentStopIdx);
+      drawRoute(stops,oI,dI,S.currentStopIdx);
+
+      if(S.currentStopIdx!==prevIdx&&S.currentStopIdx<=dI){
+        const curStop=stops[S.currentStopIdx];
+        if(curStop)showToast(`📍 ${curStop.name}${remaining>0?` — faltan ${remaining}`:''}`);
+      }
+    },e=>console.warn('GPS:',e),{enableHighAccuracy:true,timeout:5000,maximumAge:2000});
+  }
+}
+
+function renderTripRoute(stops,oI,dI,curI){
+  const el=$('tripRoute');if(!el)return;
+  const start=Math.min(oI,dI),end=Math.max(oI,dI);
+  el.innerHTML='<div style="font-size:12px;font-weight:600;color:#888;margin-bottom:4px">RECORRIDO</div>';
+  stops.slice(start,end+1).forEach((s,i)=>{
+    const idx=start+i;
+    let cls='';
+    if(idx===curI)cls=' current'+(idx===dI?' warning':'');
+    else if(idx<curI)cls=' passed';
+    if(idx===oI)cls=' org';
+    if(idx===dI)cls=' dest'+(curI>=dI?'':' warning');
+    el.innerHTML+=`<div class="stop-dot${cls}">${s.name}${idx===dI?' 🎯':''}</div>`;
+  });
+}
+
+function fireAlarm(destName){
+  S.tracking=false;if(S.watchId){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    [880,1000,880,1000,1200].forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.connect(g);g.connect(ctx.destination);o.frequency.value=f;o.type='sawtooth';g.gain.value=0.3;o.start(ctx.currentTime+i*.3);o.stop(ctx.currentTime+i*.3+.25)});
+  }catch{}
+  try{navigator.vibrate&&navigator.vibrate([400,150,400,150,800])}catch{}
+  if('Notification'in window&&Notification.permission==='granted')new Notification('🔔 ¡Preparate para bajar!',{body:`Estás llegando a ${destName}`});
+
+  $('panelTitle').textContent='🔔 ¡Llegando!';
+  $('panelSub').textContent=`Preparate para bajar`;
+  const el=$('tripActions');
+  el.innerHTML=`
+    <div style="background:#ffebee;border-radius:12px;padding:16px;margin:8px 0;text-align:center;border:2px solid #f44336">
+      <div style="font-size:20px;font-weight:800;color:#f44336">🔔 ¡Preparate para bajar!</div>
+      <div style="font-size:16px;color:#555;margin-top:4px">${destName}</div>
+    </div>
+    <div class="bottom-actions"><button class="btn btn-primary arriving" onclick="completeTrip()">Llegué</button></div>
+  `;
+  showToast('🔔 ¡Preparate para bajar en '+destName+'!','');
+}
+
+function completeTrip(){
+  const el=$('tripActions');
+  $('panelTitle').textContent='✅ Viaje completado';
+  $('panelSub').textContent='Llegaste a tu destino';
+  el.innerHTML=`<div class="bottom-actions"><button class="btn btn-complete" onclick="resetAll()">✓ Volver al inicio</button></div>`;
+}
+
+function cancelTrip(){
+  if(S.watchId){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+  S.tracking=false;resetAll();showToast('Viaje cancelado','');
+}
+
+function resetAll(){
+  if(S.watchId){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+  if(routeLine){map.removeLayer(routeLine);routeLine=null}
+  S.lineId=null;S.originId=null;S.destId=null;S.tracking=false;S.alarmFired=false;S.currentStopIdx=-1;
+  renderLines();
+  renderStopMarkers([],null,null);
+  $('tripActions').innerHTML='';
+  $('panelTitle').textContent='Elegí una línea';
+  $('panelSub').textContent='Seleccioná la línea de colectivo para ver sus paradas';
+  $('bottomPanel').classList.remove('collapsed');
+  $('fab-home').classList.remove('show');
+  if(map)map.setView([S.currentPos?.lat||-34.59,S.currentPos?.lng||-58.41],13);
+}
+
+function cleanup(){
+  if(S.watchId){navigator.geolocation.clearWatch(S.watchId);S.watchId=null}
+  if(routeLine)try{map.removeLayer(routeLine)}catch{}
+  stopMarkers.forEach(m=>{try{map.removeLayer(m)}catch{}});
+  if(map){map.remove();map=null}
+  S.tracking=false;S.lineId=null;S.originId=null;S.destId=null;
+}
+
+// ==================== HISTORY ====================
+function showHistory(){
+  cleanup();
+  $('homeScreen').classList.remove('active');$('historyScreen').classList.add('active');
+  const h=load('history')||[];
+  $('historyList').innerHTML=h.length?h.map(e=>`<div class="history-card"><div class="hl">${e.lineName||'—'}</div><div class="hr">${e.originName||'?'} → ${e.destName||'?'}</div><div class="hs">${e.stopCount||'?'} paradas · ${e.distance||'?'}m · ${new Date(e.ts).toLocaleDateString('es-AR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join(''):'<div class="history-empty">Todavía no hiciste ningún viaje</div>';
+}
+function hideHistory(){$('historyScreen').classList.remove('active');$('homeScreen').classList.add('active');setTimeout(()=>{initMap();renderLines()},200)}
+
+// ==================== TOAST ====================
+function showToast(msg,type){
+  const t=$('toast');t.textContent=msg;t.className='toast show'+(type?' '+type:'');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3000);
+}
+
+// ==================== INIT ====================
+if(load('token'))enterApp();
+if('Notification'in window&&Notification.permission==='default')Notification.requestPermission();
+</script>
+</body>
+</html>
