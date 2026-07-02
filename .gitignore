@@ -1,6 +1,5 @@
 node_modules/
-busalarm/node_modules/
-busalarm/.expo/
-busalarm/export-test/
+.expo/
+export-test/
 *.log
 ~$*
